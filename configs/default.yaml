@@ -1,0 +1,32 @@
+# Edge-ITS Master Configuration
+
+# Edge-ITS Master Configuration
+
+project:
+  name: "Edge-ITS"
+  version: "1.0.0"
+
+runtime:
+  backend: "onnx_cpu"     # Options: "pytorch", "onnx_cpu", "qnn"
+  precision: "fp32"
+
+model:
+  pytorch_path: "yolov8n.pt"
+  onnx_path: "models/exported/yolov8n.onnx"
+  input_size: 640
+
+detection:
+  confidence_threshold: 0.35
+  iou_threshold: 0.50
+  target_classes: ["person", "bicycle", "car", "motorcycle", "bus", "truck"]
+
+tracking:
+  backend: "bytetrack"
+  track_buffer: 30
+
+analytics:
+  auto_geometry: true # Dynamically detect road width and grass/footpath ROIs!
+  enable_line_crossing: true
+  enable_roi_intrusion: true
+  line_coords: [[0, 200], [640, 200]] # Fallback if auto_geometry is false
+  roi_polygon: [[100, 100], [540, 100], [540, 300], [100, 300]]

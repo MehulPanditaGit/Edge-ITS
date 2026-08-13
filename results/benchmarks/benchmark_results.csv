@@ -1,0 +1,4 @@
+runtime_name,backend,device,model_path,model_size_mb,load_time_ms,warmup_time_ms,num_frames_evaluated,preprocess_avg_ms,infer_avg_ms,infer_p50_ms,infer_p95_ms,tracking_avg_ms,e2e_avg_ms,fps,peak_memory_mb
+PyTorchRuntime,PyTorch+Ultralytics,cpu,yolov8n.pt,6.25,51.31,2884.66,150,0.57,65.62,63.0,84.96,0.57,66.97,14.9,584.09
+ONNXRuntimeCPU,ONNXRuntimeCPU,CPU,models/exported/yolov8n.onnx,12.26,96.87,471.31,150,0.89,59.13,56.66,73.4,1.52,65.14,15.4,677.73
+QNNRuntime,CPUExecutionProvider (Fallback),CPU,models/exported/yolov8n.onnx,12.26,63.02,526.48,150,0.88,113.88,53.91,577.57,0.57,118.52,8.4,677.45

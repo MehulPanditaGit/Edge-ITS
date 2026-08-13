@@ -1,0 +1,14 @@
+# Edge-ITS Baseline Requirements
+# Note: Specific versions are left flexible for pip to resolve 
+# the best Windows ARM64 wheels for Python 3.12.7.
+
+numpy
+opencv-python
+torch
+torchvision
+tensorflow
+ultralytics
+onnx
+onnxruntime
+pyyaml
+supervision
