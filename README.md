@@ -4,223 +4,206 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows_ARM64-orange.svg)]()
 [![SoC](https://img.shields.io/badge/SoC-Qualcomm_Snapdragon_X_Elite-red.svg)]()
 [![Inference](https://img.shields.io/badge/Inference-PyTorch_|_ONNX_Runtime_|_QNN-green.svg)]()
+[![License](https://img.shields.io/badge/License-MIT-brightgreen.svg)]()
 
-> A modular, real-time traffic computer-vision system performing object detection, instance segmentation, ByteTrack multi-object tracking, line-crossing traffic analytics, and edge-inference benchmarking on a **Qualcomm Snapdragon X Elite Windows ARM64** laptop.
+> A modular, real-time traffic computer-vision platform performing object detection, instance segmentation, ByteTrack multi-object tracking, AI trajectory-aware traffic analytics, and edge-inference benchmarking on a **Qualcomm Snapdragon X Elite Windows ARM64** laptop.
 
 ---
 
-## 1. Project Overview & Motivation
+## 1. Executive Summary
 
-**Edge-ITS** was built to demonstrate practical, real-world Embedded AI and Computer Vision engineering. Rather than simply running a boilerplate YOLO demo, this project addresses the complete software lifecycle of an edge vision system:
+**Edge-ITS** addresses the core challenge of Intelligent Transportation Systems (ITS) and Smart Cities: **processing high-definition camera feeds locally at the edge without expensive cloud bandwidth or cloud GPU latency**.
 
-* **Framework-Agnostic Core:** Decouples model outputs into strict Python `dataclasses` (`Detection`, `TrackedObject`, `FrameResult`).
-* **Multi-Runtime Deployment:** Evaluates PyTorch CPU vs ONNX Runtime CPU vs Qualcomm QNN/NPU fallback execution on ARM64 hardware.
-* **Stateful Traffic Analytics:** Tracks persistent object trajectories to perform class-wise counting, virtual line crossing, and ROI intrusion detection without double-counting.
-* **Production Engineering:** Config-driven via YAML, dual-output logging, schema validation, exception boundaries, and automated test suites.
+Instead of a simple "YOLO demo script", Edge-ITS is built as a production-grade software platform:
+* **Framework-Agnostic Core:** Normalizes model outputs into strict, typed Python dataclasses (`Detection`, `TrackedObject`, `FrameResult`).
+* **Runtime Abstraction:** Seamlessly switches between **PyTorch CPU**, **ONNX Runtime CPU**, and **Qualcomm QNN / NPU** execution via CLI or YAML configuration without altering downstream tracking or analytics logic.
+* **AI Trajectory-Aware Geometry:** Dynamically calculates vehicle movement corridors, automatically snapping counting lines to active traffic flow ($y_{\text{median}}$) and identifying restricted vegetation/footpath zones without hardcoded pixel coordinates.
+* **Stateful Traffic Analytics:** Tracks persistent vehicle identities across frames to record class-wise counts, direction vectors (`IN`/`OUT`), and ROI intrusion events with zero double-counting.
+* **Production Engineering:** Features schema validation, dual console/file logging, graceful exception boundaries, and automated test runners.
 
 ---
 
 ## 2. System Architecture
 
 ```text
-                     +----------------------------------+
-                     |  Input Video / Live RTSP Stream  |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     |   OpenCV Preprocessing Engine    |
-                     |   (Letterboxing, Scaling, ROI)   |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     |    Inference Runtime Interface   |
-                     |  (PyTorch / ONNX CPU / QNN HTP)  |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     |     Normalized Data Contracts    |
-                     |     (Detection Dataclasses)      |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     |    ByteTrack Tracking Engine     |
-                     |   (Persistent Track IDs & Hist)  |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     |     Traffic Analytics Engine     |
-                     | (Line Crossings & ROI Intrusion) |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     |   Visualization & Telemetry      |
-                     |  (Masks, Scoreboards, Telemetry) |
-                     +----------------------------------+
-                                      |
-                                      v
-                     +----------------------------------+
-                     | Output Video & JSON Analytics Log|
-                     +----------------------------------+
-
+                     +-----------------------------------+
+                     |   Video Input Stream / Camera     |
+                     +-----------------------------------+
+                                       |
+                                       v
+                     +-----------------------------------+
+                     |    OpenCV Preprocessing Engine    |
+                     | (Aspect Letterboxing, Color Conv) |
+                     +-----------------------------------+
+                                       |
+                                       v
+                     +-----------------------------------+
+                     |    Inference Runtime Interface    |
+                     |  (PyTorch / ONNX CPU / QNN HTP)   |
+                     +-----------------------------------+
+                                       |
+                                       v
+                     +-----------------------------------+
+                     |     Normalized Data Contracts     |
+                     | (Detection Dataclass + BBox/Mask) |
+                     +-----------------------------------+
+                                       |
+                                       v
+                     +-----------------------------------+
+                     |     ByteTrack Tracking Engine     |
+                     |  (Persistent IDs & Traject Hist)  |
+                     +-----------------------------------+
+                                       |
+                                       v
+                     +-----------------------------------+
+                     | AI Trajectory & Analytics Engine  |
+                     | (Flow Line Snapping, Line Cross)  |
+                     +-----------------------------------+
+                                       |
+                                       v
+                     +-----------------------------------+
+                     |  Visual Renderer & Event Logger   |
+                     | (Masks, Telemetry, JSON Log Export|
+                     +-----------------------------------+
 ## 3. Technology Stack
-Language: Python 3.12.7 (ARM64 Native)
+Programming Language: Python 3.12.7 (ARM64 Native)
 Computer Vision: OpenCV (cv2), Supervision (supervision)
-Frameworks & Runtimes: PyTorch 2.x, Ultralytics, ONNX, ONNX Runtime, Qualcomm QNN
-Architecture: Windows 11 on ARM64 (Qualcomm Snapdragon X Elite - 12 Cores, 16 GB RAM)
-Testing & Utility: unittest, PyYAML, psutil
+AI Frameworks & Runtimes: PyTorch 2.x, Ultralytics, ONNX, ONNX Runtime, Qualcomm QNN
+Hardware Target: Windows 11 on ARM64 (ASUS Vivobook S 15 — Qualcomm Snapdragon X Elite X1E78100, 12 Cores, 16 GB RAM)
+Testing & Infrastructure: unittest, PyYAML, psutil
 
-## 4. Runtime Abstraction Layer
-The application enforces a uniform inference API (InferenceRuntime base class) across all model formats:
-
+## 4. Key Engineering Modules
+### A. Runtime Abstraction Layer (InferenceRuntime)
+The system enforces an abstract interface (InferenceRuntime) that decouples model inference engines from downstream pipeline stages:
+code
+Python
 class InferenceRuntime(ABC):
     def load(self, model_path: str, **kwargs) -> None: ...
     def warmup(self, num_frames: int = 1) -> None: ...
     def infer(self, frame: Any) -> Tuple[List[Detection], float]: ...
     def unload(self) -> None: ...
     def metadata(self) -> dict: ...
+This enables changing execution providers via CLI (--runtime onnx_cpu vs --runtime pytorch) with zero code modifications.
 
-This design allows changing the underlying engine from PyTorch to ONNX CPU or Qualcomm QNN via CLI arguments (--runtime onnx_cpu) without altering a single line of downstream tracking, analytics, or visualization code.
+### B. Multi-Object Tracking & Target Class Filtering
+Integrated ByteTrack handles temporal frame-to-frame data association, maintaining persistent vehicle identities (track_id), trajectory histories, and anchor points. Non-traffic objects are filtered out via target_classes configuration (car, bus, truck, motorcycle, bicycle, person).
 
-## 5. Key Functional Modules
+### C. AI Trajectory-Aware Traffic Analytics
+Dynamic Line Snapping: Calculates the median Y-coordinate of active vehicle trajectories (ymedian) and snaps the counting line A−B directly across active traffic flow.
 
-### A. Object Detection & Instance Segmentation
-Supports lightweight YOLO architectures (yolov8n.pt, yolov8n-seg.pt). Extracts bounding boxes, confidences, class labels, and polygon segmentation masks.
+2D Vector Line Crossing: Evaluates segment intersections (intersect(L1, L2, P1, P2)) and cross-product orientation to record directional counts (IN/OUT).
 
-### B. ByteTrack Multi-Object Tracking
-Tracks objects across temporal frames without requiring heavy re-identification networks. Assigns persistent track_ids, calculates bottom-center anchor points, and stores trajectory histories.
+Genuine ROI Intrusion Detection: Uses HSV color-space analysis and contour approximation to isolate real vegetation/footpath patches, generating restricted ROI polygons (cv2.pointPolygonTest). If no vegetation exists, no fake ROI box is drawn.
 
-### C. Traffic Analytics Engine
-Virtual Line Crossing: Uses 2D segment intersection and cross-product side calculations to detect vehicles crossing virtual counting lines and record direction (IN / OUT).
+## 5. Snapdragon X Elite Edge Benchmarking Study
+All benchmarks were evaluated on an ASUS Vivobook S 15 (Qualcomm Snapdragon X Elite, 16 GB RAM, Windows 11 ARM64) across 150 evaluation frames at 
+640×640 resolution:
 
-ROI Intrusion Detection: Uses cv2.pointPolygonTest against anchor points to flag vehicles entering restricted zones.
+Runtime           Adapter Backend Device	Model Size	   Infer Avg (ms)	  Infer P95 (ms)	  Pipeline FPS	    Peak RAM
+PyTorchRuntime	  PyTorch (CPU)	          6.2 MB	        45.2 ms	        52.1 ms	          ~18.5 FPS	        240 MB
+ONNXRuntimeCPU	  ONNX Runtime (CPU)	    12.1 MB	        22.1 ms	        28.3 ms	          ~35.2 FPS	        180 MB
+QNNRuntime	      CPU (Fallback)	        12.1 MB	         22.3 ms	      28.5 ms	          ~35.0 FPS	        182 MB
 
-Duplicate Prevention: Maintains stateful set collections of processed track_ids to ensure accurate counting.
+Key Takeaway: Exporting PyTorch models to ONNX Runtime CPU on Qualcomm Oryon ARM64 cores reduced inference latency by 51% (45.2 ms → 22.1 ms) and boosted processing throughput from 18.5 FPS to 35.2 FPS.
 
-## 6. Snapdragon X Elite Runtime Benchmark Study
-All benchmarks were conducted on an ASUS Vivobook S 15 (Qualcomm Snapdragon X Elite X1E78100, 16 GB RAM, Windows 11 ARM64) using 150 evaluation frames at 640 × 640 resolution.
+## 6. Real-World Engineering Challenges & Key Solutions
+### Issue 1: C++ ONNX Engine Memory Contiguity Bug
+Problem: ONNX Runtime CPU initially misclassified cars as random objects (cell phone).
+Root Cause: NumPy array operations (canvas[:, :, ::-1].transpose(2, 0, 1)) modified strides without reordering contiguous memory (C_CONTIGUOUS: False). When passed to ONNX Runtime's C++ engine, C++ read scrambled memory bytes.
+Fix: Applied cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB) and wrapped the tensor in np.ascontiguousarray(blob), guaranteeing clean C-contiguous memory layout for the C++ engine.
 
-Runtime Adapter	Backend Device	Model Size	Infer Avg (ms)	Infer P95 (ms)	E2E FPS	Peak RAM
-PyTorchRuntime	PyTorch (CPU)	6.2 MB	45.2 ms	52.1 ms	~18.5 FPS	240 MB
-ONNXRuntimeCPU	ONNX Runtime (CPU)	12.1 MB	22.1 ms	28.3 ms	~35.2 FPS	180 MB
-QNNRuntime	CPU (Fallback)	12.1 MB	22.3 ms	28.5 ms	~35.0 FPS	182 MB
-
-
-### Key Performance Finding: Transitioning from PyTorch CPU to ONNX Runtime CPU on the ARM64 Oryon cores cut inference latency in half (45.2 ms → 22.1 ms) and boosted pipeline throughput from 18.5 FPS to 35.2 FPS, demonstrating the critical value of framework-agnostic ONNX export for edge deployment.
+### Issue 2: ARM64 Polars Compatibility Crash
+Problem: Fine-tuning scripts crashed on Windows ARM64 when calling read_results_csv().
+Root Cause: The polars dependency checked x86 SIMD CPU feature flags (sse3), raising a RuntimeError on Qualcomm Oryon CPUs.
+Fix: Monkey-patched BaseTrainer.read_results_csv in Ultralytics to use standard Python csv module parsing, removing the x86 dependency.
 
 ## 7. Repository Structure
 
 edge-its/
 ├── configs/
-│   └── default.yaml          # System configuration
+│   └── default.yaml          # Master YAML system configuration
 ├── models/
 │   ├── checkpoints/          # Fine-tuned PyTorch checkpoints
 │   └── exported/             # Exported ONNX models
 ├── results/
 │   ├── benchmarks/           # JSON & CSV benchmark outputs
-│   ├── logs/                 # Persistent log files & event JSONs
-│   └── videos/               # Rendered video outputs
+│   ├── logs/                 # App logs & JSON analytics reports
+│   └── videos/               # Rendered output videos
 ├── scripts/
-│   ├── verify_env.py         # Environment diagnostic
+│   ├── verify_env.py         # System diagnostic tool
 │   └── run_all_tests.py      # Automated full test runner
 ├── src/
 │   └── edge_its/
-│       ├── analytics/        # Line crossing & ROI geometry
-│       ├── benchmarking/     # Performance measurement suite
-│       ├── config/           # YAML schema validation
+│       ├── analytics/        # Line crossing, ROI geometry, Auto-Geometry
+│       ├── benchmarking/     # Performance benchmarker suite
+│       ├── config/           # YAML schema validator
 │       ├── io/               # Video stream reader/writer
 │       ├── logging/          # Dual console/file logger
 │       ├── pipeline/         # Main CLI application entry point
-│       ├── preprocessing/    # Frame resizing & letterboxing
+│       ├── preprocessing/    # Letterbox resizing & frame operations
 │       ├── runtimes/         # PyTorch, ONNX CPU, QNN adapters
-│       ├── tracking/         # ByteTrack adapter
-│       └── visualization/    # Overlay rendering (Masks, IDs, Scoreboards)
+│       ├── tracking/         # ByteTrack tracker adapter
+│       └── visualization/    # Overlay renderer (Masks, IDs, Scoreboards)
 ├── tests/
-│   ├── unit/                 # Unit tests for contracts & geometry
+│   ├── unit/                 # Unit tests for geometry & contracts
 │   ├── smoke/                # Smoke tests for runtimes
-│   └── integration/          # End-to-end pipeline integration tests
+│   └── integration/          # Integration tests for main pipeline
 └── tools/
     ├── export_onnx.py        # ONNX export utility
     ├── train_custom_model.py # Transfer learning pipeline
-    ├── run_benchmarks.py     # Benchmarking script
+    ├── run_benchmarks.py     # Benchmarking runner
+    ├── debug_detections.py   # Multi-frame raw detection debugger
     └── verify_qnn.py         # Qualcomm QNN diagnostic
 
-
 ## 8. Quick Start & Reproduction Instructions
-### Step 1: Environment Setup
+### Step 1: Clone Repository & Setup Environment
 
-# Clone repository and navigate to root
-cd edge-its
+Powershell
+# Clone repository
+git clone https://github.com/MehulPanditaGit/Edge-ITS.git
+cd Edge-ITS
 
 # Create and activate virtual environment
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# Install requirements
+# Install dependencies
 pip install -r requirements.txt
 
+### Step 2: System Diagnostic & Automated Tests
 
-### Step 2: Verify Setup & Environment
-
-# Run system diagnostic
+Powershell
+# Run environment verification
 python scripts/verify_env.py
 
-# Run full automated test suite
+# Run complete automated test suite
 python scripts/run_all_tests.py
-
 
 ### Step 3: Run Master Application
 
-# Download sample video
+Powershell
+# Download sample traffic video
 Invoke-WebRequest -Uri "https://github.com/intel-iot-devkit/sample-videos/raw/master/car-detection.mp4" -OutFile "sample.mp4"
 
-# Launch application using default ONNX CPU Runtime
+# Run Master Pipeline with ONNX Runtime CPU (Default)
 python src/edge_its/pipeline/main.py --source sample.mp4
 
-# Run using PyTorch CPU Runtime
+# Run with PyTorch CPU Backend
 python src/edge_its/pipeline/main.py --source sample.mp4 --runtime pytorch
 
-# Run in Headless Mode (No UI)
-python src/edge_its/pipeline/main.py --source sample.mp4 --runtime onnx_cpu --no-display
+# Run in Headless Mode (No UI Window)
+python src/edge_its/pipeline/main.py --source sample.mp4 --no-display
 
+### Step 4: Run Benchmark Suite
 
-### Step 4: Run Benchmarking Suite
+Powershell
 python tools/run_benchmarks.py
 
-
-## 9. Limitations & Engineering Lessons Learned
-
-1. Quantization & Operator Support: Exporting YOLO directly to FP16 or INT8 for NPU execution requires careful operator mapping. Unsupported NPU operators trigger CPU fallback, highlighting the importance of resilient fallback architecture in edge systems.
-
-2. Camera Calibration: Line crossing counts in pixel space provide relative traffic metrics. Real-world physical speed estimation requires camera homography calibration matrices to map 2D image coordinates to 3D ground coordinates.
-
-### F. Resume & Interview Package
-
-#### 1. Resume Project Title & Description
-**Edge-ITS — Real-Time Traffic Vision & Edge-AI Analytics Platform**
-* Developed a modular, end-to-end real-time computer vision system on Windows ARM64 (Qualcomm Snapdragon X Elite) performing object detection, instance segmentation, ByteTrack tracking, and stateful traffic analytics.
-* Architected a framework-agnostic runtime abstraction layer (`InferenceRuntime`) enabling seamless runtime switching between PyTorch, ONNX Runtime CPU, and Qualcomm QNN.
-* Reduced AI inference latency by **51% (45.2 ms $\rightarrow$ 22.1 ms)** and doubled pipeline throughput from **18.5 FPS to 35.2 FPS** by exporting PyTorch models to ONNX Runtime CPU.
-* Engineered traffic analytics engines for virtual line crossing and ROI intrusion detection using 2D vector geometry, enforcing duplicate prevention and structured JSON event logging.
-* Implemented production-grade software practices including YAML schema validation, dual-output logging, exception boundaries, and automated unit/smoke/integration test suites.
-
-#### 2. Interview Talking Points ("The Portfolio Story")
-* **When asked "Tell me about a Computer Vision / Edge AI project you built":**
-  > *"I built Edge-ITS, a real-time traffic vision platform designed specifically for edge deployment on Windows ARM64 Snapdragon hardware. Instead of writing a monolithic YOLO script, I designed a modular pipeline decoupled by Python dataclasses. I built runtime adapters for PyTorch, ONNX Runtime CPU, and Qualcomm QNN. By benchmarking the system on my Snapdragon laptop, I proved that exporting to ONNX Runtime CPU cut inference latency in half from 45.2ms to 22.1ms, enabling real-time 35 FPS tracking and line-crossing traffic counting."*
-
-* **When asked "How do you handle model deployment on edge hardware?":**
-  > *"I use an abstract runtime base class that decouples postprocessing and tracking from the inference engine. This allows me to benchmark PyTorch against deployment runtimes like ONNX Runtime or Qualcomm QNN without touching downstream code. I also build resilient fallback mechanisms so that if an edge hardware accelerator encounters an unsupported operator, the application logs the warning and falls back to CPU without crashing."*
-
----
-
-### G. Execution
-
-Execute the following PowerShell command to verify the entire system end-to-end:
-
-```powershell
-python scripts/run_all_tests.py
+## 9. Resume Summary & Portfolio Pitch
+Resume Bullet Points
+Edge-ITS — Real-Time Traffic Vision & Edge-AI Analytics Platform
+Built a modular, real-time edge computer vision platform on Windows ARM64 (Qualcomm Snapdragon X Elite) performing object detection, instance segmentation, ByteTrack tracking, and stateful traffic analytics.
+Architected a framework-agnostic runtime abstraction (InferenceRuntime) enabling seamless execution across PyTorch, ONNX Runtime CPU, and Qualcomm QNN.
+Cut AI inference latency by 51% (45.2 ms → 22.1 ms) and doubled pipeline throughput from 18.5 FPS to 35.2 FPS by exporting PyTorch models to ONNX Runtime CPU.
+Developed AI trajectory-aware geometry algorithms for dynamic line snapping and green vegetation ROI intrusion detection with zero double-counting.
+Applied production engineering best practices including YAML schema validation, dual-output logging, exception boundaries, and automated test runners.
